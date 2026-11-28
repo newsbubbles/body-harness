@@ -828,5 +828,10 @@
     "kind": "contract",
     "why": "the harness's own names (its tools, params, config, files, state, telemetry fields); Python's own JSON error text",
     "sample": "cursor, wall"
+  },
+  "src/body_harness/loop.py:beee686afe": {
+    "sample": "act, say, to",
+    "kind": "contract",
+    "why": "the harness's own sleep fields (act=, say=, to=), taken off before the sleep itself runs"
   }
 }

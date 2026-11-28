@@ -386,6 +386,21 @@ class Mind:
                 at += ".1"  # open="3": its first item
             got = self.menu.resolve(at.rstrip("+"), str(args.get("by") or ""), str(args.get("find") or ""))
             return await self._menu_run(got)
+        if name == "sleep" and (isinstance(args.get("act"), dict) or str(args.get("say") or "").strip()):
+            # the beat's last deed and line ride the sleep: an answer, an act and a sleep were three model calls of
+            # 3 to 5k tokens each, about $0.001 a customer line on Gemma 4 (Quiet Stall, 28 Nov). Each runs as its
+            # own call would; the first refusal stops the rest, so the model reads it awake
+            done = []
+            steps = ([("act", args["act"])] if isinstance(args.get("act"), dict) else []) + \
+                ([("say", {k: v for k, v in (("text", args.get("say")), ("to", args.get("to"))) if v})]
+                 if str(args.get("say") or "").strip() else [])
+            for op, a in steps:
+                out = await self.call(op, a, turn)
+                done.append(f"{op}: {out}")
+                if not telemetry.outcome(out)[0]:
+                    return "\n".join(done + ["Not asleep: that was refused, so the rest was not done."])
+            rest = {k: v for k, v in args.items() if k not in ("act", "say", "to")}
+            return "\n".join(done + [await self.call("sleep", rest, turn)])
         if name == "sleep":
             # on the turn's last step no call is left to put a refusal right: the model's own sleep stands (its note,
             # plan and watch), and what arrived meanwhile is the next wake's news. Refused there, 29 of a pilot's
@@ -785,6 +800,11 @@ class Mind:
                 return ("Not asleep: while you were deciding, it happened:\n" + "\n".join(lines) +
                         "\nAnswer it if it needs you, then sleep again.")
         self.st["watch"] = {"until": until, "deadline": time.time() + minutes * 60, "armed": time.time()}
+        if self.cfg.get("sleep_clock") == "world":
+            # a test world whose clock a driver steps: the minutes are the world's, so a skipped hour still wakes
+            # the seat as a real one would. Live worlds keep real minutes (the default)
+            self.st["watch"].update(deadline=time.time() + 10 * 365 * 86400,
+                                    deadline_t=float(self.bundle.get("t") or 0) + minutes * 60)
         # every sleep sets its rules afresh: none given, none kept
         self.st["reflexes"] = {"waiting_for": waiting_for, "rules": rules, "turn": self.turns} if rules else None
         note = str(a.get("note") or "").strip()
@@ -863,6 +883,11 @@ class Mind:
                 if await self._reflex(w.get("events") or [], "fired"):
                     continue  # the body answered by the mind's own rule; the watch goes on from the new cursor
                 return f"what you waited for happened ({until})", w.get("events") or []
+            if watch.get("deadline_t") is not None and float(w.get("t") or 0) >= float(watch["deadline_t"]):
+                if await self._reflex([], "timeout"):
+                    watch = self.st.get("watch") or watch
+                    continue
+                return f"time is up on your watch ({until!r} did not happen)", []
             due = self._due(float(w.get("t") or 0))
             if due:
                 self._mark_done({i["id"] for i in due})
@@ -1266,6 +1291,10 @@ class Mind:
         n_call = 0  # tool calls so far this turn, for telemetry
         for step in range(max_steps):
             tools = self.registry.tools(self.loaded_tools())
+            if step == 0 and self.cfg.get("wake_look") is False:
+                # the wake carries a fresh look: 16 to 24 of 25 turns still began with look() on every model, a call
+                # of 3 to 5k tokens that told the seat nothing new (Quiet Stall, 28 Nov)
+                tools = [t for t in tools if t["function"]["name"] != "look"]
             choice = None
             if step == max_steps - 1:
                 # the last step offers only sleep: the turn ends on the model's own note and watch, not a forced one
@@ -1403,7 +1432,7 @@ class Mind:
         self.st["chat"] = {p: (self.st.get("chat") or {}).get(p, 0) + 1 for p in talkers}
         self.st["notes"] = (self.st.get("notes", []) + [note])[-8:]
         self.st["recent"] = (self.st.get("recent", []) +
-                             [f"t={float(b.get('t') or 0):.0f} woke ({reason[:80]}): {note}"])[-8:]
+                             [f"t={float(b.get('t') or 0):.0f} woke ({reason.split(' (')[0][:80]}): {note}"])[-8:]
         append_jsonl(self.seat.p("ledger.jsonl"), {"ts": time.time(), "t": b.get("t"), "turn": self.turns,
                                                    "reason": reason, "calls": turn["calls"], "note": note,
                                                    "watch": (self.st.get("watch") or {}).get("until"),

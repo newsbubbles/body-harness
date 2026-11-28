@@ -18,6 +18,7 @@ character's private notes. `$BH_HOME/config.json` sets defaults for every seat; 
 | `escalate`, `escalate_after` | , 2 | `provider:model` list, in order; after that many calls in one turn that the model got wrong (bad arguments, made-up tools, a watch that does not parse, an empty reply, a model error), the rest of the turn goes to the next one on the list, with the same messages. The next turn starts on `model` again. A world refusing by its rules never escalates |
 | `escalate_reads` | 8 | reads (look, find_tools, inspect, history...) in one turn with no deed before it escalates: floundering |
 | `max_steps` | 16 | tool rounds in one turn |
+| `wake_look` | true | false leaves look() off a turn's first step: the wake already carries the scene, and most models looked again anyway |
 | `quiet_steps` | 8 | tool rounds when a watch timed out and nothing happened |
 | `heard_lines`, `heard_minutes` | 6, 60 | lines said to the seat that stay on its wakes, and for how long |
 | `chat_turns` | 4 | turns of only talk with the same person before the wake asks the seat to let it rest |
@@ -28,6 +29,7 @@ character's private notes. `$BH_HOME/config.json` sets defaults for every seat; 
 | `default_until` | `to_me()` | the watch when the model gives none |
 | `default_minutes`, `max_minutes` | 60, 480 | how long a sleep may run |
 | `min_minutes` | 1 | the shortest sleep; 0 for a test world where nothing moves unless the seat does |
+| `sleep_clock` | real | `world` counts a sleep's minutes on the world clock: for a test world whose clock a driver steps, so a skipped hour still wakes the seat. Live worlds keep real minutes |
 | `look_every` | 600 | seconds between quiet looks (no model) for owed lines, rule changes and owner answers |
 | `wait_piece` | 30 | seconds per wait call while sleeping: how soon your messages and schedules land |
 | `wait_cap` | 90 | seconds one wait call may hold (servers cap at 120; proxies often less) |

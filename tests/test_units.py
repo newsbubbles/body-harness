@@ -395,6 +395,58 @@ def test_a_reply_during_a_refused_sleep_is_heard_and_lines_count_once_a_turn():
     assert out.startswith("Not asleep: while you were deciding") and "wick" not in m.st["unanswered"]
 
 
+def test_sleep_carries_the_beats_act_and_line_and_a_refusal_keeps_the_seat_awake(monkeypatch):
+    # Quiet Stall, 28 Nov: a customer's line cost an act, a say and a sleep, three model calls of 3 to 5k tokens
+    import asyncio
+
+    from body_harness.loop import Mind
+
+    ran, real = [], Mind.call
+
+    async def call(self, name, args, turn):
+        if name in ("act", "say") or (name == "sleep" and "say" not in args and "act" not in args):
+            ran.append((name, args))
+            if name == "act" and args.get("verb") == "fly":
+                return '{"refused": "no action \'fly\' here", "code": "unknown_verb"}'
+            return "Asleep until 'to_me()' or 60 minutes." if name == "sleep" else '{"ok": true}'
+        return await real(self, name, args, turn)
+
+    monkeypatch.setattr(Mind, "call", call)
+    m = Mind.__new__(Mind)
+    out = asyncio.run(m.call("sleep", {"act": {"verb": "sell", "target": "Wren"}, "say": "Here you are.",
+                                       "to": "Wren", "note": "sold Wren an apple"}, {}))
+    assert [n for n, _ in ran] == ["act", "say", "sleep"] and out.endswith("60 minutes.")
+    assert ran[1][1] == {"text": "Here you are.", "to": "Wren"} and ran[2][1] == {"note": "sold Wren an apple"}
+    ran.clear()
+    out = asyncio.run(m.call("sleep", {"act": {"verb": "fly"}, "say": "Up I go.", "note": "flew"}, {}))
+    assert [n for n, _ in ran] == ["act"] and "Not asleep" in out
+
+
+def test_sleep_clock_world_counts_the_minutes_in_world_time():
+    # a test driver steps a paused clock past an hour: the seat must wake as it would have in that hour
+    import asyncio
+
+    from body_harness.loop import Mind
+
+    class Door:
+        wait_cap = 300
+
+        async def wait(self, until, timeout, **kw):
+            return {"fired": False, "timed_out": True, "t": 700.0 + 3600}
+
+    m = Mind.__new__(Mind)
+    m.me, m.bundle, m.cfg, m.imagination = "e1", {"you": {"name": "Kay"}, "t": 700.0}, {"sleep_clock": "world"}, None
+    m.names = scene.Names({"e1": "Kay"})
+    m.st, m._linted, m.door, m.pending, m.stop = {"heard": []}, set(), Door(), None, False
+    m.seat = type("S", (), {"name": "kay", "inbox_new": lambda self, t: False, "p": lambda self, n: Path("nowhere")})()
+    m._next_real_due = lambda: None
+    m._player_here = lambda: False
+    assert asyncio.run(m._sleep({"until": "to_me()", "note": "waiting", "minutes": 60}, {"deeds": 0})).startswith("Asleep")
+    assert m.st["watch"]["deadline_t"] == 700.0 + 3600
+    why, _ = asyncio.run(m.wait_for_wake())
+    assert why.startswith("time is up")
+
+
 def test_escalate_hands_the_turn_to_the_next_model(monkeypatch):
     # Nate 11-24: "give the same context to a different model after say a couple of retries"
     from body_harness.loop import CALL_TROUBLE, Mind

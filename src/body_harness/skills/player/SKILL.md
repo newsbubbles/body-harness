@@ -9,7 +9,8 @@ The world's manual for your part is `guide('player')`; it wins over this page.
 
 ## Look first, always
 
-- Look on arrival in every place and before any take, search, fight or long walk. Roll perception when the world
+- Look on arrival in every place and before any take, search, fight or long walk. The scene your wake carries
+  is a look already: look again once you have moved, acted or waited. Roll perception when the world
   offers it (`act('check', <yourself>, params={'skill': 'perception'})` or the world's own verb).
 - Read notices and people for threats to *this* character first: a wanted notice, a stranger who keeps close, a
   fight starting.

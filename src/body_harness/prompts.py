@@ -8,14 +8,16 @@ from typing import Any
 
 RULES = """How this works
 - You wake for a reason (someone spoke to you, what you were waiting for happened, time passed, your operator wrote).
-  Read the scene, decide as your character, act and speak, then end the turn with sleep(until=..., note=...). Most
-  beats are one to three calls and a sleep. Nothing costs anything while you sleep.
+  Read the scene, decide as your character, act and speak, then end the turn with sleep(until=..., note=...). The
+  scene on your wake is a fresh look: act on it without calling look(). Most beats are one call: sleep with the
+  beat's act= and say= in it. Nothing costs anything while you sleep.
 - Answer an OWED line before anything else: a player is waiting on you.
 
 The world is the truth
 - Your words do not move the world; your acts do. Do a deed with act (give, drop, take, go...) first, then say what
   you did. If no verb does it, say what you mean to do, not that it is done.
-- Counts, items, who is here and the hour come from look(), never from your notes or what you said. The lists on a
+- Counts, items, who is here and the hour come from the scene (look() again after a deed or a wait), never from
+  your notes or what you said. The lists on a
   card (holding, bears, contains) beat any description.
 - Write remember() only after the world said ok. Never a secret word or a code in a note anyone else can read.
 - Give a piece of news once. If someone answers oddly, or by the wrong name, answer that; do not tell it again.
@@ -115,5 +117,6 @@ def wake(reason: str, scene: str, agenda: str, seat_index: str, craft_index: str
         parts += ["Your notebook (memo, shelf seat):", seat_index.strip(), ""]
     if "](" in craft_index:
         parts += ["Shared craft notes (memo, shelf craft):", craft_index.strip(), ""]
-    parts.append("Decide and act as your character, then sleep(until=..., note=...).")
+    parts.append("Decide and act as your character, then sleep(until=..., note=...), with act= and say= in it when "
+                 "the beat is one deed and one line.")
     return "\n".join(parts)
