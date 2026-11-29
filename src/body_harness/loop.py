@@ -757,6 +757,7 @@ class Mind:
             warn = self._lint(until)
             if warn:
                 return "Not asleep yet: " + warn
+        asked = until  # the condition as the mind wrote it, before the harness adds to it: telemetry's wait audit
         rules: list[dict[str, Any]] = []
         waiting_for = str(a.get("waiting_for") or "").strip()
         if self.cfg.get("reflexes") and not forced and a.get("reflexes"):
@@ -805,7 +806,8 @@ class Mind:
                 lines = scene.event_lines(w.get("events") or [], self.me, self.names)
                 return ("Not asleep: while you were deciding, it happened:\n" + "\n".join(lines) +
                         "\nAnswer it if it needs you, then sleep again.")
-        self.st["watch"] = {"until": until, "deadline": time.time() + minutes * 60, "armed": time.time()}
+        self.st["watch"] = {"until": until, "deadline": time.time() + minutes * 60, "armed": time.time(),
+                            "asked": asked, "minutes": minutes, "partners": partners}
         if self.cfg.get("sleep_clock") == "world":
             # a test world whose clock a driver steps: the minutes are the world's, so a skipped hour still wakes
             # the seat as a real one would. Live worlds keep real minutes (the default)
@@ -1318,6 +1320,7 @@ class Mind:
         messages: list[dict[str, Any]] = [{"role": "system", "content": sys_text}, {"role": "user", "content": user}]
         turn: dict[str, Any] = {"deeds": 0, "slept": False, "note": "", "calls": [], "nudges": nudges}
         turn["woke"] = woke(reason, events or [], self.me, me_name, self.names, bool(notes))
+        turn["watched"] = dict(self.st.get("watch") or {})  # the watch this wake ended; the turn's sleep sets the next
         turn["partners"] = [self.names.name(e.get("actor")) for e in evs if scene.to_me(e, self.me)]
         turn["spoken_to"] = bool(b.get("owed")) or bool(turn["partners"])
         tu = Usage()
@@ -1498,8 +1501,9 @@ class Mind:
             "deeds": turn["deeds"], "says": tools_used.count("say"), "reads": sum(t in READS for t in tools_used),
             "opens": tools_used.count("menu"), "nudges": len(nudges), "nudge_kinds": telemetry.kinds(nudges), "escalated": turn.get("escalated") or [],
             "ended": "slept" if turn["slept"] else "out of steps" if turn.get("last_step") else "other",
-            "wall": round(time.time() - t_turn, 2), **turn["woke"], **telemetry.usage(tu)},
-            {"reason": reason, "note": note})
+            "wall": round(time.time() - t_turn, 2), **turn["woke"], **watched(turn["woke"], turn["watched"]),
+            **telemetry.usage(tu)},
+            {"reason": reason, "note": note, "until": turn["watched"].get("asked") or ""})
         self.save()
 
     async def run(self) -> None:
@@ -1642,6 +1646,20 @@ def woke(reason: str, events: list[dict[str, Any]], me: str, me_name: str, names
         out.update(woke_by=str(e.get("kind") or ""), woke_actor=names.name(e.get("actor")) if e.get("actor") else "",
                    woke_seat=int(bool(e.get("actor")) and not (e.get("by_player") or e.get("untrusted"))))
     return out
+
+
+def watched(w: dict[str, Any], watch: dict[str, Any]) -> dict[str, Any]:
+    """The watch a wake ended, for the wait audit: the shape of the condition the mind asked for (never its words),
+    the minutes it gave, and which part woke it: to_me (words aimed at it, which the harness always listens for),
+    partner (someone it was talking with, which the harness adds), asked (the mind's own condition), or empty when
+    no event woke it."""
+    part = ""
+    if w.get("woke") == "spoken_to":
+        part = "to_me"
+    elif w.get("woke") == "event":
+        part = "partner" if w.get("woke_actor") and w["woke_actor"] in (watch.get("partners") or []) else "asked"
+    return {"until_parts": telemetry.watch_parts(str(watch.get("asked") or "")),
+            "until_minutes": round(float(watch.get("minutes") or 0)), "woke_part": part}
 
 
 async def stuck_on(notes: list[str], names: Iterable[str], embedder: Embedder, client: httpx.AsyncClient,

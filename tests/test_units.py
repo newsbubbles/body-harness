@@ -1396,3 +1396,18 @@ def test_one_beat_is_off_by_default_and_the_default_text_is_the_suites_baseline(
     assert {"say", "to", "act"} <= set(sleep["function"]["parameters"]["properties"])
     assert "act= and say=" in prompts.system("x", {}, {}, "", [], beat=True)
     assert "act= and say=" not in prompts.system("x", {}, {}, "", []) + prompts.wake("r", "", "", "", "", [])
+
+
+def test_the_turn_row_carries_the_shape_of_the_watch_and_which_part_woke_it():
+    from body_harness import telemetry
+    from body_harness.loop import watched
+    assert telemetry.watch_parts("to_me() or heard('', by='Brakka') or did('attack')") == \
+        ["did:w", "heard:by", "to_me"]
+    assert telemetry.watch_parts("arrived('') or said_here() or t >= 500") == ["arrived", "said_here", "t"]
+    assert telemetry.watch_parts("any(e['kind'] in ('say', 'talked') for e in events)") == []
+    watch = {"asked": "arrived('')", "minutes": 30, "partners": ["Brakka"]}
+    row = watched({"woke": "event", "woke_actor": "Brakka"}, watch)
+    assert row == {"until_parts": ["arrived"], "until_minutes": 30, "woke_part": "partner"}
+    assert watched({"woke": "event", "woke_actor": "Sefa"}, watch)["woke_part"] == "asked"
+    assert watched({"woke": "spoken_to"}, watch)["woke_part"] == "to_me"
+    assert watched({"woke": "timeout"}, {})["woke_part"] == ""

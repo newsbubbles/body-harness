@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import keyword
 import os
 import re
 import time
@@ -77,6 +78,23 @@ def kinds(nudges: list[str]) -> list[str]:
         head = str(n).split(":", 1)[0].strip()
         out.append(head if _KIND.fullmatch(head) else "other")
     return out
+
+
+def watch_parts(until: str) -> list[str]:
+    """The shape of a sleep's condition, without its words: each call's name, ":w" when its first argument is a
+    non-empty string (a word or a name), ":by" when it names a speaker, and "t" for a world time. "heard('water')"
+    is heard:w, "heard('', by='Brakka')" is heard:by, "me.get('hp', 9) < 3" is me.get:w."""
+    out = []
+    for m in re.finditer(r"([^\W\d][\w.]*)\s*\(([^()]*)\)", until or ""):
+        name, args = m.group(1), m.group(2)
+        if not _KIND.fullmatch(name.replace(".", "_")) or keyword.iskeyword(name):
+            continue
+        first = args.split(",", 1)[0].strip()
+        out.append(name + (":w" if first[:1] in "'\"" and first.strip("'\"") else "") +
+                   (":by" if re.search(r"\bby\s*=", args) else ""))
+    if re.search(r"(?<![\w.'\"])t\s*[<>]=?", until or ""):
+        out.append("t")
+    return sorted(set(out))[:12]
 
 
 def context(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None) -> dict[str, int]:
