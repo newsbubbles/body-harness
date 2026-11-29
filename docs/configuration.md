@@ -19,8 +19,6 @@ character's private notes. `$BH_HOME/config.json` sets defaults for every seat; 
 | `escalate_reads` | 8 | reads (look, find_tools, inspect, history...) in one turn with no deed before it escalates: floundering |
 | `max_steps` | 16 | tool rounds in one turn |
 | `wake_look` | true | false leaves look() off a turn's first step: the wake already carries the scene, and most models looked again anyway |
-| `one_beat` | false | true gives sleep act=, say= and to=, done first in that order, and rules that say the wake's scene is a fresh look, so a beat of one deed and one line can be one call. Off by default: on the suite DeepSeek V4 Flash passed 136 of 210 runs with it and 149 without |
-| `one_call` | false | true turns on `one_beat` and offers only sleep, forced, on a wake's first step, so a beat of one deed and one line (sleep with act= and say=) is one model call. A refused sleep opens every tool on the next step; the first turn in a seat orients with them |
 | `quiet_steps` | 8 | tool rounds when a watch timed out and nothing happened |
 | `heard_lines`, `heard_minutes` | 6, 60 | lines said to the seat that stay on its wakes, and for how long |
 | `chat_turns` | 4 | turns of only talk with the same person before the wake asks the seat to let it rest |
@@ -62,6 +60,21 @@ character's private notes. `$BH_HOME/config.json` sets defaults for every seat; 
 | `embed_near` | 0.65 | the nearness at which two texts mean the same, on your model's scale. Measured on the two models above: one lead 0.72 to 0.75 (English or Chinese), 0.60 across mixed languages; other talk with the same friend 0.40 to 0.62. Other models want their own: `bh near "a" "b" "c" --model ...` |
 | `cap`, `cap_hours` | none, 24 | dollars this seat may spend per window, or `"always"` (never paused, not even by the pool). Set in the home's config it is the default for every seat; `null` in a seat's own config means no cap of its own. A capped seat calls no model (turns and judge alike) and its body sleeps on its watch until the window has room. `bh cap` sets it |
 | `cap_home`, `cap_home_hours` | none, 24 | home config only: one pool for every seat in the home together |
+
+## Experimental: lowers suite scores
+
+These keys are off by default and should stay off. They are kept for research, and each was measured on the eval
+suite (21 cases, 10 samples each, 210 runs a model) before this section was written. A seat with either on says so in
+its log when it starts.
+
+| key | default | what | suite, of 210 (off vs on) |
+|---|---|---|---|
+| `one_beat` | false | sleep takes act=, say= and to=, done first in that order, and the rules say the wake's scene is a fresh look, so a beat of one deed and one line can be one call | DeepSeek V4 Flash 149 vs 136 |
+| `one_call` | false | turns on `one_beat` and offers only sleep, forced, on a wake's first step; a refused sleep opens every tool on the next step | DeepSeek V4 Flash 149 vs 91, Gemma 4 26B 114 vs 98, at 15 to 25% less spend |
+
+`one_call` loses most where the answer is in the notebook, old talk or the world rather than the scene
+(notebook-facts, old-note-rules, question-over-errand, not-a-person): a seat answering in one call answers before it
+reads. It held on wakes that need no reading (answered-before, quiet-one, correction).
 
 ## Spend caps
 

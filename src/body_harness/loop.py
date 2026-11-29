@@ -103,6 +103,8 @@ class Mind:
         self.model = Model.from_config(self.cfg.get("model", ""), {**self.cfg, "session": self.cfg.get("session") or
                                        f"bh-{seat.name}-{uuid.uuid4().hex[:6]}"})
         self.base_model = self.model
+        if self._beat():
+            _log(seat.name, "one_beat or one_call is on: experimental, it lowers suite scores (docs/configuration.md)")
         self.rungs: dict[str, Model] = {}  # escalation models, kept so a raised max_tokens or a fallback sticks
         self.st: dict[str, Any] = seat.state()
         self.names = scene.Names(self.st.get("names"))
