@@ -208,7 +208,11 @@ def _beat_sleep(base: dict[str, Any]) -> dict[str, Any]:
                         "say= (with to=) are done first, in that order, so a reply and a sale are this one call; if "
                         "one is refused you stay awake and read why. " + f["description"].removeprefix(
                             "End this turn and wait. "))
-    f["parameters"]["properties"].update({"say": {"type": "string"}, "to": {"type": "string"}, "act": {"type": "object"}})
+    # act's own fields: with a bare object Gemma 4 sent act={} on every beat and said "Here you are" over no sale
+    # (Quiet Stall, one_call, 29 Nov)
+    f["parameters"]["properties"].update({"say": {"type": "string"}, "to": {"type": "string"}, "act": {
+        "type": "object", "properties": {"verb": {"type": "string"}, "target": {"type": "string"},
+                                         "params": {"type": "object"}}, "required": ["verb", "target"]}})
     return {"type": "function", "function": f}
 
 

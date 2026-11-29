@@ -1317,16 +1317,17 @@ def test_one_call_offers_only_sleep_first_and_opens_the_tools_when_it_is_not_use
 
 
 def test_a_harness_tools_key_with_junk_on_its_end_is_read_as_its_own_key():
-    # Gemma 4 under a forced sleep sent until=, until/, minutes_limit and say_content (Quiet Stall, 28 Nov)
+    # Gemma 4 under a forced sleep sent until=, until/ and until_; to_me is not to (Quiet Stall, 28-29 Nov)
     from body_harness.loop import Mind
     m = Mind.__new__(Mind)
     m.cfg = {"one_call": True}
     m.registry = type("R", (), {"world": {}})()
     m._takes = lambda name: {"until", "minutes", "say", "to", "note", "act"}
-    got, note = m._repair_keys("sleep", {"until=": "to_me()", "minutes_limit": 30, "say_content": "Hi.",
-                                         "say_to": "Wren", "note": "n"})
-    assert got == {"until": "to_me()", "minutes": 30, "say": "Hi.", "say_to": "Wren", "note": "n"}
-    assert "until= as until" in note and "say_to" not in note  # never over a key already sent
+    got, note = m._repair_keys("sleep", {"until=": "to_me()", "say/": "Hi.", "to_me": "x", "minutes_limit": 30,
+                                         "note": "n"})
+    assert got == {"until": "to_me()", "say": "Hi.", "to_me": "x", "minutes_limit": 30, "note": "n"}
+    assert "until= as until" in note and "to_me" not in note  # a word after the name is another key
+    assert m._repair_keys("sleep", {"say": "a", "say:": "b"})[0] == {"say": "a", "say:": "b"}  # never over a sent key
     assert m._repair_keys("sleep", {"note": "n"}) == ({"note": "n"}, "")
 
 

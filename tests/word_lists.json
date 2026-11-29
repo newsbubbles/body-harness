@@ -833,5 +833,10 @@
     "sample": "act, say, to",
     "kind": "contract",
     "why": "the harness's own sleep fields (act=, say=, to=), taken off before the sleep itself runs"
+  },
+  "src/body_harness/tools.py:d2f9ba47de": {
+    "sample": "target, verb",
+    "kind": "contract",
+    "why": "the act tool's own required fields, repeated in the one_beat sleep's act= schema"
   }
 }

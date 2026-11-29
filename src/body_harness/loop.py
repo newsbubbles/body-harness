@@ -1049,9 +1049,10 @@ class Mind:
         return bool(self.cfg.get("one_beat") or self.cfg.get("one_call"))
 
     def _repair_keys(self, name: str, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
-        """A harness tool's key sent with junk on its end: read as the tool's own key. Under a forced sleep Gemma 4
-        sent until=, until/, until_, minutes_limit and say_content, and the sleep lost its watch or its line (Quiet
-        Stall, 28 Nov). Keys come from the tool's own schema; a key already sent is never overwritten."""
+        """A harness tool's key sent with punctuation on its end: read as the tool's own key. Under a forced sleep
+        Gemma 4 sent until=, until/ and until_, and the sleep lost its watch or its line (Quiet Stall, 28 Nov). Keys
+        come from the tool's own schema; a key already sent is never overwritten; a word after the name is left
+        alone (to_me was read as to, 29 Nov)."""
         if not self._beat() or name in self.registry.world or name in DEEDS or name in ("remember", "intend"):
             return args, ""
         takes = self._takes(name)
@@ -1060,7 +1061,8 @@ class Mind:
         out, moved = dict(args), []
         for k in list(args):
             head = "".join(itertools.takewhile(str.isalpha, k.strip().lower()))
-            if k in takes or head not in takes or head in out:
+            # only punctuation after the name: a word after it is another key (to_me is not to)
+            if k in takes or head not in takes or head in out or any(ch.isalpha() for ch in k.strip()[len(head):]):
                 continue
             out[head] = out.pop(k)
             moved.append(f"{k} as {head}")
