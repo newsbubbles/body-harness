@@ -1340,8 +1340,9 @@ class Mind:
             elif step == 1 and one_call:
                 nudges.append("one_call: the sleep was refused, all tools opened")
             if step == max_steps - 1:
-                # the last step offers only sleep: the turn ends on the model's own note and watch, not a forced one
-                tools = [t for t in tools if t["function"]["name"] == "sleep"]
+                # the last step forces sleep: the turn ends on the model's own note and watch, not a forced one. The
+                # tool list stays as it was, since a changed list breaks the provider's cache: the cut list's call cost
+                # 7 times a cached one, 21% of the Reach's model spend (DeepSeek V4 Flash, 28-29 Nov)
                 choice = {"type": "function", "function": {"name": "sleep"}}
                 turn["last_step"] = True
                 nudges.append(f"last_step: step {step + 1}, only sleep offered")

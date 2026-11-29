@@ -1316,6 +1316,53 @@ def test_one_call_offers_only_sleep_first_and_opens_the_tools_when_it_is_not_use
     assert "only sleep" in led[1]["calls"][0]["out"]
 
 
+def test_the_last_step_forces_sleep_with_the_same_tools_so_the_cache_holds(tmp_path, monkeypatch):
+    # a last step that offered only sleep broke the provider's cache: 7 times a cached call (Reach, 28-29 Nov)
+    import asyncio
+    import json
+    import sys
+
+    import httpx
+    import pytest
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "evals"))
+    suite = pytest.importorskip("suite")
+    from embody.openapi import spec
+
+    from body_harness.loop import Mind
+    from body_harness.seat import Seat, write_json
+    from body_harness.usage import Usage
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    seat = Seat(tmp_path, "fen").create()
+    write_json(seat.p("door.json"), {"base": suite.LocalDoor.base, "token": ""})
+    write_json(seat.p("config.json"), {"model": "openrouter:a/cheap", "max_steps": 3})
+    suite.seat_state(seat, turns=40, read_handbook=True)
+    w = suite.World(tmp_path / "world.db")
+    w.settle()
+    script = [[("look", {})], [("look", {})], [("look", {})]]
+    offered = []
+
+    async def chat(client, messages, tools, choice=None):
+        offered.append(([t["function"]["name"] for t in tools], choice))
+        calls = script.pop(0)
+        return {"content": "", "tool_calls": [{"id": f"c{i}", "type": "function", "function": {
+            "name": n, "arguments": json.dumps(a)}} for i, (n, a) in enumerate(calls)]}, Usage()
+
+    async def go():
+        async with httpx.AsyncClient() as c:
+            m = Mind(seat, c)
+            m.door = suite.LocalDoor(w.fen, spec([{"name": "say", "description": "Speak.", "input_schema": {
+                "type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}], role="mind"))
+            await m.start()
+            m.model.chat = chat
+            await m.turn("someone spoke", [])
+
+    asyncio.run(go())
+    assert len(offered) == 3 and offered[2][0] == offered[1][0] and "look" in offered[2][0]
+    assert offered[2][1] == {"type": "function", "function": {"name": "sleep"}} and offered[1][1] is None
+    led = [json.loads(x) for x in seat.p("ledger.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert "the turn is over" in led[0]["calls"][-1]["out"]  # a tool called anyway is not run
+
+
 def test_a_harness_tools_key_with_junk_on_its_end_is_read_as_its_own_key():
     # Gemma 4 under a forced sleep sent until=, until/ and until_; to_me is not to (Quiet Stall, 28-29 Nov)
     from body_harness.loop import Mind
