@@ -19,6 +19,8 @@ character's private notes. `$BH_HOME/config.json` sets defaults for every seat; 
 | `escalate_reads` | 8 | reads (look, find_tools, inspect, history...) in one turn with no deed before it escalates: floundering |
 | `max_steps` | 16 | tool rounds in one turn |
 | `wake_look` | true | false leaves look() off a turn's first step: the wake already carries the scene, and most models looked again anyway |
+| `one_beat` | false | true gives sleep act=, say= and to=, done first in that order, and rules that say the wake's scene is a fresh look, so a beat of one deed and one line can be one call. Off by default: on the suite DeepSeek V4 Flash passed 136 of 210 runs with it and 149 without |
+| `one_call` | false | true turns on `one_beat` and offers only sleep, forced, on a wake's first step, so a beat of one deed and one line (sleep with act= and say=) is one model call. A refused sleep opens every tool on the next step; the first turn in a seat orients with them |
 | `quiet_steps` | 8 | tool rounds when a watch timed out and nothing happened |
 | `heard_lines`, `heard_minutes` | 6, 60 | lines said to the seat that stay on its wakes, and for how long |
 | `chat_turns` | 4 | turns of only talk with the same person before the wake asks the seat to let it rest |

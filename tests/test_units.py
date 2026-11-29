@@ -413,6 +413,7 @@ def test_sleep_carries_the_beats_act_and_line_and_a_refusal_keeps_the_seat_awake
 
     monkeypatch.setattr(Mind, "call", call)
     m = Mind.__new__(Mind)
+    m.cfg = {"one_beat": True}
     out = asyncio.run(m.call("sleep", {"act": {"verb": "sell", "target": "Wren"}, "say": "Here you are.",
                                        "to": "Wren", "note": "sold Wren an apple"}, {}))
     assert [n for n, _ in ran] == ["act", "say", "sleep"] and out.endswith("60 minutes.")
@@ -1262,3 +1263,88 @@ def test_a_param_the_verb_does_not_declare_is_sent_back():
     # a verb the perceive lists without saying what it takes, or does not list, is left to the world
     assert m.verb_params("sing") is None and undeclared({"loud": True}, None) == []
     assert m.verb_params("fly") is None
+
+
+def test_one_call_offers_only_sleep_first_and_opens_the_tools_when_it_is_not_used(tmp_path, monkeypatch):
+    # Quiet Stall, 28 Nov: a beat still took 3 to 5 calls when the rules asked for one; one_call forces the sleep
+    import asyncio
+    import json
+    import sys
+
+    import httpx
+    import pytest
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "evals"))
+    suite = pytest.importorskip("suite")
+    from embody.openapi import spec
+
+    from body_harness.loop import Mind
+    from body_harness.seat import Seat, write_json
+    from body_harness.usage import Usage
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    seat = Seat(tmp_path, "fen").create()
+    write_json(seat.p("door.json"), {"base": suite.LocalDoor.base, "token": ""})
+    write_json(seat.p("config.json"), {"model": "openrouter:a/cheap", "one_call": True})
+    suite.seat_state(seat, turns=40, read_handbook=True)
+    w = suite.World(tmp_path / "world.db")
+    w.settle()
+    script = [[("sleep", {"until": "to_me()", "note": "greeted", "say": "Morning."})],
+              [("look", {})], [("sleep", {"until": "to_me()", "note": "looked"})]]
+    offered = []
+
+    async def chat(client, messages, tools, choice=None):
+        offered.append(([t["function"]["name"] for t in tools], choice))
+        calls = script.pop(0)
+        return {"content": "", "tool_calls": [{"id": f"c{i}", "type": "function", "function": {
+            "name": n, "arguments": json.dumps(a)}} for i, (n, a) in enumerate(calls)]}, Usage()
+
+    async def go():
+        async with httpx.AsyncClient() as c:
+            m = Mind(seat, c)
+            m.door = suite.LocalDoor(w.fen, spec([{"name": "say", "description": "Speak.", "input_schema": {
+                "type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}], role="mind"))
+            await m.start()
+            m.model.chat = chat
+            await m.turn("someone spoke", [])
+            await m.turn("someone spoke", [])
+
+    asyncio.run(go())
+    assert offered[0] == (["sleep"], {"type": "function", "function": {"name": "sleep"}})  # one call, and it held
+    assert offered[1][0] == ["sleep"]
+    assert "look" in offered[2][0] and offered[2][1] is None  # look was not offered, so the tools opened
+    led = [json.loads(x) for x in seat.p("ledger.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert led[0]["note"] == "greeted" and [c["tool"] for c in led[0]["calls"]] == ["sleep"] and "say:" in led[0]["calls"][0]["out"]
+    assert "only sleep" in led[1]["calls"][0]["out"]
+
+
+def test_a_harness_tools_key_with_junk_on_its_end_is_read_as_its_own_key():
+    # Gemma 4 under a forced sleep sent until=, until/, minutes_limit and say_content (Quiet Stall, 28 Nov)
+    from body_harness.loop import Mind
+    m = Mind.__new__(Mind)
+    m.cfg = {"one_call": True}
+    m.registry = type("R", (), {"world": {}})()
+    m._takes = lambda name: {"until", "minutes", "say", "to", "note", "act"}
+    got, note = m._repair_keys("sleep", {"until=": "to_me()", "minutes_limit": 30, "say_content": "Hi.",
+                                         "say_to": "Wren", "note": "n"})
+    assert got == {"until": "to_me()", "minutes": 30, "say": "Hi.", "say_to": "Wren", "note": "n"}
+    assert "until= as until" in note and "say_to" not in note  # never over a key already sent
+    assert m._repair_keys("sleep", {"note": "n"}) == ({"note": "n"}, "")
+
+
+def test_one_beat_is_off_by_default_and_the_default_text_is_the_suites_baseline():
+    # the suite, 29 Nov: with the beat on the sleep, DeepSeek V4 Flash passed 136 of 210 against 149 without
+    import subprocess
+
+    from body_harness import prompts, tools
+    base = subprocess.run(["git", "show", "c2fe74d:src/body_harness/prompts.py"], capture_output=True, text=True,
+                          encoding="utf-8", cwd=Path(__file__).resolve().parents[1]).stdout
+    if base:
+        assert prompts.RULES in base
+    m = type("M", (), {"cfg": {}, "imagination": None, "apps": lambda self: {},
+                       "seat": type("S", (), {"dir": Path("nowhere")})()})()
+    sleep = next(t for t in tools.Registry(m).tools([]) if t["function"]["name"] == "sleep")
+    assert "say" not in sleep["function"]["parameters"]["properties"]
+    m.cfg = {"one_beat": True}
+    sleep = next(t for t in tools.Registry(m).tools([]) if t["function"]["name"] == "sleep")
+    assert {"say", "to", "act"} <= set(sleep["function"]["parameters"]["properties"])
+    assert "act= and say=" in prompts.system("x", {}, {}, "", [], beat=True)
+    assert "act= and say=" not in prompts.system("x", {}, {}, "", []) + prompts.wake("r", "", "", "", "", [])

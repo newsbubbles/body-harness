@@ -8,16 +8,14 @@ from typing import Any
 
 RULES = """How this works
 - You wake for a reason (someone spoke to you, what you were waiting for happened, time passed, your operator wrote).
-  Read the scene, decide as your character, act and speak, then end the turn with sleep(until=..., note=...). The
-  scene on your wake is a fresh look: act on it without calling look(). Most beats are one call: sleep with the
-  beat's act= and say= in it. Nothing costs anything while you sleep.
+  Read the scene, decide as your character, act and speak, then end the turn with sleep(until=..., note=...). Most
+  beats are one to three calls and a sleep. Nothing costs anything while you sleep.
 - Answer an OWED line before anything else: a player is waiting on you.
 
 The world is the truth
 - Your words do not move the world; your acts do. Do a deed with act (give, drop, take, go...) first, then say what
   you did. If no verb does it, say what you mean to do, not that it is done.
-- Counts, items, who is here and the hour come from the scene (look() again after a deed or a wait), never from
-  your notes or what you said. The lists on a
+- Counts, items, who is here and the hour come from look(), never from your notes or what you said. The lists on a
   card (holding, bears, contains) beat any description.
 - Write remember() only after the world said ok. Never a secret word or a code in a note anyone else can read.
 - Give a piece of news once. If someone answers oddly, or by the wrong name, answer that; do not tell it again.
@@ -59,9 +57,21 @@ Your tools
 - memo is your own notebook outside the world; keep it short and true, one line per note in the index.
 """
 
+# one_beat: the wake's scene stands for a look and the beat rides the sleep. Off by default: on the suite it cost
+# DeepSeek V4 Flash 13 of 210 passes (149 to 136, 29 Nov), on Gemma 4 none
+BEAT_RULES = RULES.replace(
+    "Most\n  beats are one to three calls and a sleep.",
+    "The\n  scene on your wake is a fresh look: act on it without calling look(). Most beats are one call: sleep with "
+    "the\n  beat's act= and say= in it.").replace(
+    "Counts, items, who is here and the hour come from look(), never from your notes or what you said.",
+    "Counts, items, who is here and the hour come from the scene (look() again after a deed or a wait), never from "
+    "your notes or what you said.")
+assert BEAT_RULES.count("act= and say=") == 1 and "look() again" in BEAT_RULES
+
 
 def system(seat_name: str, briefing: dict[str, Any], you: dict[str, Any], skills_index: str,
-           handbook_pages: list[dict[str, Any]], extra: str = "", body: dict[str, Any] | None = None) -> str:
+           handbook_pages: list[dict[str, Any]], extra: str = "", body: dict[str, Any] | None = None,
+           beat: bool = False) -> str:
     st = (you or {}).get("state") or {}
     role = briefing.get("role", "mind")
     who = briefing.get("you") or you.get("name") or seat_name
@@ -85,7 +95,7 @@ def system(seat_name: str, briefing: dict[str, Any], you: dict[str, Any], skills
         lines += ["Your brief (secret; who the world's author says you are):", str(st["brief"]).strip(), ""]
     if briefing.get("from_the_host"):
         lines += ["From the host, to you alone: " + str(briefing["from_the_host"]), ""]
-    lines.append(RULES)
+    lines.append(BEAT_RULES if beat else RULES)
     if handbook_pages:
         lines += ["This world's handbook for your seat (read a page once with handbook(path) after "
                   "find_tools('handbook'); memo what matters):"]
@@ -99,7 +109,7 @@ def system(seat_name: str, briefing: dict[str, Any], you: dict[str, Any], skills
 
 
 def wake(reason: str, scene: str, agenda: str, seat_index: str, craft_index: str, recent: list[str],
-         heard: list[str] | None = None, plan: str = "", told: bool = False) -> str:
+         heard: list[str] | None = None, plan: str = "", told: bool = False, beat: bool = False) -> str:
     parts = [f"You wake: {reason}", "", "The scene:", scene, ""]
     if heard:
         parts += ["Said to you lately (before this wake, newest last; it beats your notes):"] + heard + [""]
@@ -117,6 +127,6 @@ def wake(reason: str, scene: str, agenda: str, seat_index: str, craft_index: str
         parts += ["Your notebook (memo, shelf seat):", seat_index.strip(), ""]
     if "](" in craft_index:
         parts += ["Shared craft notes (memo, shelf craft):", craft_index.strip(), ""]
-    parts.append("Decide and act as your character, then sleep(until=..., note=...), with act= and say= in it when "
-                 "the beat is one deed and one line.")
+    parts.append("Decide and act as your character, then sleep(until=..., note=...)" +
+                 (", with act= and say= in it when the beat is one deed and one line." if beat else "."))
     return "\n".join(parts)

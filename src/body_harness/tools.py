@@ -92,9 +92,7 @@ CORE: list[dict[str, Any]] = [
     fn("intend", "Your character's goals, kept by the world and shown every look. New: text + why. Change one: id + "
                  "status (active, done, dropped), why or priority.",
        {"text": S, "why": S, "id": S, "status": S, "priority": {"type": "integer"}}),
-    fn("sleep", "End this turn and wait. Put the beat's deed and line in it: act= {verb, target, params} and say= "
-                "(with to=) are done first, in that order, so a reply and a sale are this one call; if one is refused "
-                "you stay awake and read why. until= a condition the world checks while you sleep; pick what you would "
+    fn("sleep", "End this turn and wait. until= a condition the world checks while you sleep; pick what you would "
                 "answer: to_me() (said to you or by your name); heard('', by='Brakka') (anything that person says, "
                 "to anyone: use it for whoever you are talking with); said_here() (anyone else here says anything: "
                 "a busy scene, a deal, a crowd); arrived('') (anyone walks in); did('attack') or did() (a deed); "
@@ -105,15 +103,16 @@ CORE: list[dict[str, Any]] = [
                 "what you learned that changes the plan, and what you are waiting for. Never a condition that is already true now. "
                 "plan= (optional) what you now mean to do, in a line or two; it replaces your old plan, so write it "
                 "whenever someone corrects you or your aim changes.",
-       {"until": S, "minutes": {"type": "number"}, "note": S, "plan": S, "say": S, "to": S,
-        "act": {"type": "object"}}, ["note"]),
+       {"until": S, "minutes": {"type": "number"}, "note": S, "plan": S}, ["note"]),
     fn("find_tools", "Search for more tools and load them: the world's other ops (inspect, recall, find, history, "
                      "away, gesture, handbook, guide, timers...), your apps, skills, and the harness's extras "
                      "(schedule, run_python, write_file). query= words for what you need. The tools it finds are "
                      "loaded for your next calls.", {"query": S}, ["query"]),
-    fn("tell", "Speak outside the fiction, never as speech in the world. to='owner': the world's owner (a flaw or "
-               "vulnerability: keep it secret and leave the hole alone; a missing verb, a fix, a proposal, a lead "
-               "you need, help). to='operator': the human who runs this harness.",
+    fn("tell", "Speak outside the fiction. to='owner': the world's owner, the only way to reach them: kind is flaw "
+               "or vulnerability (a hole in the rules; keep it secret and leave it alone), capability or feature (a "
+               "verb the world lacks), fix (something broken), proposal (a change, with credit), quest (you need a "
+               "lead), help (you are stuck), seat, testing or other. to='operator': the human who runs this "
+               "harness (a question, a report, a problem). Never put either into the world as speech.",
        {"to": {"type": "string", "enum": ["owner", "operator"]},
         "kind": {"type": "string", "enum": list(OWNER_KINDS)},
         "what": S, "why": S, "severity": {"type": "string", "enum": ["low", "medium", "high"]}, "credit": S},
@@ -198,6 +197,19 @@ PAST = fn("past", "Search what you really did and what came of it: every deed (a
            "count": S, "before": {"type": "integer"}, "after": {"type": "integer"}, "last": {"type": "integer"},
            "limit": {"type": "integer"}})
 
+
+
+def _beat_sleep(base: dict[str, Any]) -> dict[str, Any]:
+    """sleep that carries the beat's deed and line, for seats with one_beat on: an answer, an act and a sleep were
+    three model calls of 3 to 5k tokens each (Quiet Stall, 28 Nov). Off by default: with it on, DeepSeek V4 Flash
+    passed 136 of 210 suite runs against 149 without (29 Nov)."""
+    f = json.loads(json.dumps(base["function"]))
+    f["description"] = ("End this turn and wait. Put the beat's deed and line in it: act= {verb, target, params} and "
+                        "say= (with to=) are done first, in that order, so a reply and a sale are this one call; if "
+                        "one is refused you stay awake and read why. " + f["description"].removeprefix(
+                            "End this turn and wait. "))
+    f["parameters"]["properties"].update({"say": {"type": "string"}, "to": {"type": "string"}, "act": {"type": "object"}})
+    return {"type": "function", "function": f}
 
 
 def _reflex_sleep() -> dict[str, Any]:
@@ -329,6 +341,8 @@ class Registry:
             core = core + [IMAGINE, REFLECT, RELIVE]
         if self.m.cfg.get("reflexes") and self.m.cfg.get("judge"):
             core = [_reflex_sleep() if t["function"]["name"] == "sleep" else t for t in core]
+        if self.m.cfg.get("one_beat") or self.m.cfg.get("one_call"):
+            core = [_beat_sleep(t) if t["function"]["name"] == "sleep" else t for t in core]
         if self.m.cfg.get("past"):
             core = core + [PAST]
         if self.m.cfg.get("menu"):

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import difflib
+import itertools
 import json
 import re
 import time
@@ -386,7 +387,10 @@ class Mind:
                 at += ".1"  # open="3": its first item
             got = self.menu.resolve(at.rstrip("+"), str(args.get("by") or ""), str(args.get("find") or ""))
             return await self._menu_run(got)
-        if name == "sleep" and (isinstance(args.get("act"), dict) or str(args.get("say") or "").strip()):
+        if name == "sleep" and self._beat() and not args.get("act"):
+            args = {k: v for k, v in args.items() if k != "act"}  # act={} is no deed
+        if name == "sleep" and self._beat() and (isinstance(args.get("act"), dict) or
+                                                str(args.get("say") or "").strip()):
             # the beat's last deed and line ride the sleep: an answer, an act and a sleep were three model calls of
             # 3 to 5k tokens each, about $0.001 a customer line on Gemma 4 (Quiet Stall, 28 Nov). Each runs as its
             # own call would; the first refusal stops the rest, so the model reads it awake
@@ -1040,6 +1044,28 @@ class Mind:
         return f"{name} takes no {', '.join(extra)}, so that was ignored; it takes {', '.join(sorted(takes))}" \
             if extra else ""
 
+    def _beat(self) -> bool:
+        """one_beat (or one_call): the beat rides the sleep. Off by default; the suite scored it lower (29 Nov)."""
+        return bool(self.cfg.get("one_beat") or self.cfg.get("one_call"))
+
+    def _repair_keys(self, name: str, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        """A harness tool's key sent with junk on its end: read as the tool's own key. Under a forced sleep Gemma 4
+        sent until=, until/, until_, minutes_limit and say_content, and the sleep lost its watch or its line (Quiet
+        Stall, 28 Nov). Keys come from the tool's own schema; a key already sent is never overwritten."""
+        if not self._beat() or name in self.registry.world or name in DEEDS or name in ("remember", "intend"):
+            return args, ""
+        takes = self._takes(name)
+        if not takes:
+            return args, ""
+        out, moved = dict(args), []
+        for k in list(args):
+            head = "".join(itertools.takewhile(str.isalpha, k.strip().lower()))
+            if k in takes or head not in takes or head in out:
+                continue
+            out[head] = out.pop(k)
+            moved.append(f"{k} as {head}")
+        return out, (f"read {', '.join(moved)}; send the keys as named" if moved else "")
+
     def _drop_unsupported(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         gone = set((self.st.get("unsupported") or {}).get(op) or [])
         if not gone & set(args):
@@ -1222,7 +1248,8 @@ class Mind:
         self.st["inbox_seen"] = time.time()
         recent = self.st.get("recent", [])[-int(self.cfg.get("recent_notes", 5)):]
         sys_text = prompts.system(self.seat.name, self.briefing, b.get("you") or {}, self.skills.index(),
-                                  self.st.get("handbook") or [], self.cfg.get("extra_prompt", ""), self.body)
+                                  self.st.get("handbook") or [], self.cfg.get("extra_prompt", ""), self.body,
+                                  self._beat())
         # lines said to this seat stay on its wakes for a while: a friend's correction that arrived inside one tool
         # result was otherwise gone by the next turn, and the seat's own notes carried the old plan forward
         now, cur = time.time(), {e.get("seq") for e in evs}
@@ -1232,7 +1259,7 @@ class Mind:
         me_name = self.my_name()
         told = bool(heard) or any(scene.to_me(e, self.me) for e in evs)
         user = prompts.wake(reason, card, agenda, self.shelves["seat"].index(), self.shelves["craft"].index(),
-                            recent, heard, str(self.st.get("plan") or ""), told)
+                            recent, heard, str(self.st.get("plan") or ""), told, self._beat())
         user += self._companion_left(evs)
         notes = self.st.pop("reflex_notes", None)
         if notes:
@@ -1277,6 +1304,13 @@ class Mind:
                      "memo what matters, then play. Orienting is one beat: a handful of reads, one memo of what you "
                      "learned, then act or sleep.")
             self.st["read_handbook"] = True
+        # one_call: the wake's first step offers only sleep, forced, so a beat of one deed and one line is one model
+        # call. A turn still took 3 to 5 calls of 3 to 5k tokens when the rules asked for one (Quiet Stall, 28 Nov).
+        # A refused sleep opens the full tools on the next step; the first turn orients with them
+        one_call = bool(self.cfg.get("one_call")) and self.turns > 1
+        if one_call:
+            user += ("\n\n(harness: this wake is one call: sleep, with the beat's deed in act= and its line in say= "
+                     "(to= whom). The scene above is fresh. If a refusal comes back, all your tools open.)")
         messages: list[dict[str, Any]] = [{"role": "system", "content": sys_text}, {"role": "user", "content": user}]
         turn: dict[str, Any] = {"deeds": 0, "slept": False, "note": "", "calls": [], "nudges": nudges}
         turn["woke"] = woke(reason, events or [], self.me, me_name, self.names, bool(notes))
@@ -1296,6 +1330,11 @@ class Mind:
                 # of 3 to 5k tokens that told the seat nothing new (Quiet Stall, 28 Nov)
                 tools = [t for t in tools if t["function"]["name"] != "look"]
             choice = None
+            if step == 0 and one_call:
+                tools = [t for t in tools if t["function"]["name"] == "sleep"]
+                choice = {"type": "function", "function": {"name": "sleep"}}
+            elif step == 1 and one_call:
+                nudges.append("one_call: the sleep was refused, all tools opened")
             if step == max_steps - 1:
                 # the last step offers only sleep: the turn ends on the model's own note and watch, not a forced one
                 tools = [t for t in tools if t["function"]["name"] == "sleep"]
@@ -1354,7 +1393,13 @@ class Mind:
                     if got is None:
                         raise ValueError(err)
                     args = got
-                    if choice and name != "sleep":
+                    args, fixed = self._repair_keys(name, args)
+                    if fixed:
+                        note = "; ".join(x for x in (note, fixed) if x)
+                    if choice and name != "sleep" and not turn.get("last_step"):
+                        # a one-call step offered only sleep; the next step offers everything
+                        out = "(harness: not run: this step offered only sleep. Your tools are open now.)"
+                    elif choice and name != "sleep":
                         # some models call a tool they were not offered; the last step runs only sleep
                         turn["cut"] = f"{name}({_short(args)})"[:160]
                         out = "(harness: not run; the turn is over)"
@@ -1432,7 +1477,7 @@ class Mind:
         self.st["chat"] = {p: (self.st.get("chat") or {}).get(p, 0) + 1 for p in talkers}
         self.st["notes"] = (self.st.get("notes", []) + [note])[-8:]
         self.st["recent"] = (self.st.get("recent", []) +
-                             [f"t={float(b.get('t') or 0):.0f} woke ({reason.split(' (')[0][:80]}): {note}"])[-8:]
+                             [f"t={float(b.get('t') or 0):.0f} woke ({(reason.split(' (')[0] if self._beat() else reason)[:80]}): {note}"])[-8:]
         append_jsonl(self.seat.p("ledger.jsonl"), {"ts": time.time(), "t": b.get("t"), "turn": self.turns,
                                                    "reason": reason, "calls": turn["calls"], "note": note,
                                                    "watch": (self.st.get("watch") or {}).get("until"),
