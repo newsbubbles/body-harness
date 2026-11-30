@@ -10,11 +10,13 @@ a refusal read as noise. A wrapper never invents a deed: what it sends is what t
 from __future__ import annotations
 
 import ast
+import asyncio
 import json
 import re
 from typing import TYPE_CHECKING, Any
 
 from . import imports
+from .door import backoff
 
 if TYPE_CHECKING:
     from .loop import Mind
@@ -268,6 +270,7 @@ class Registry:
     def __init__(self, mind: "Mind"):
         self.m = mind
         self.world: dict[str, dict[str, Any]] = {}  # op -> {summary, description, schema}
+        self.unread: set[str] = set()  # doors whose op list could not be read; find_tools reads them again
 
     async def load_world_ops(self) -> None:
         """The world ops this seat may call: its mind's grant's, then each hand's that the mind lacks."""
@@ -276,11 +279,32 @@ class Registry:
             if hand["ops"]:
                 await self._load_ops(hand["door"], hand["role"], hand["ops"], h)
 
+    async def reread(self) -> None:
+        """Read again the op lists that could not be read at start."""
+        for h in list(self.unread):
+            if not h:
+                await self._load_ops(self.m.door, self.m.role, set(self.m.ops or []), "")
+            elif (hand := getattr(self.m, "hands", {}).get(h)) and hand["ops"]:
+                await self._load_ops(hand["door"], hand["role"], hand["ops"], h)
+            else:
+                self.unread.discard(h)
+
     async def _load_ops(self, door: Any, role: str, allowed: set[str], hand: str) -> None:
-        try:
-            spec = await door.get(f"/openapi.json?role={role}")
-        except Exception:
-            spec = {}
+        spec: dict[str, Any] = {}
+        for attempt in range(int((getattr(self.m, "cfg", None) or {}).get("spec_tries", 4))):
+            try:
+                spec = await door.get(f"/openapi.json?role={role}")
+            except Exception:
+                spec = {}
+            if spec.get("paths"):
+                break
+            await asyncio.sleep(backoff(attempt, 2.0, 30.0))
+        if not spec.get("paths"):
+            # an empty list was kept for the whole run: Sefa and Nico restarted while the server was busy and could
+            # not find guide or handbook for 28 hours, so a rules notice never cleared (Glass Reach, 29-30 Nov)
+            self.unread.add(hand)
+            return
+        self.unread.discard(hand)
         for path, item in (spec.get("paths") or {}).items():
             op = (item.get("post") or {})
             name = op.get("operationId") or path.rsplit("/", 1)[-1]

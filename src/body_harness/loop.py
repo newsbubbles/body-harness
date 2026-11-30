@@ -416,6 +416,8 @@ class Mind:
             turn["thoughts"] = turn.get("thoughts", 0) + 1
             return "(noted)"
         if name == "find_tools":
+            if self.registry.unread:
+                await self.registry.reread()
             return compact(self.registry.find(str(args.get("query", ""))))
         if name == "records" and imports.entries(self.seat.dir):
             return compact(await asyncio.to_thread(imports.records, self.seat.dir, args), 8000)

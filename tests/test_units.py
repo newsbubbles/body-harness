@@ -692,7 +692,7 @@ def test_author_ops_go_through_the_hand_that_reaches_the_target():
     for h in m.hands.values():
         h["door"] = SpecDoor("x", set())
     reg = Registry.__new__(Registry)
-    reg.m, reg.world = m, {}
+    reg.m, reg.world, reg.unread = m, {}, set()
     asyncio.run(reg.load_world_ops())
     assert reg.world["spawn"]["hands"] == ["north", "south"] and "builder hand" in reg.world["spawn"]["description"]
     assert reg.world["inspect"]["hands"] == []
@@ -1411,3 +1411,36 @@ def test_the_turn_row_carries_the_shape_of_the_watch_and_which_part_woke_it():
     assert watched({"woke": "event", "woke_actor": "Sefa"}, watch)["woke_part"] == "asked"
     assert watched({"woke": "spoken_to"}, watch)["woke_part"] == "to_me"
     assert watched({"woke": "timeout"}, {})["woke_part"] == ""
+
+
+def test_an_op_list_that_could_not_be_read_at_start_is_read_again(monkeypatch):
+    # Sefa and Nico restarted while the server was busy, kept an empty op list for 28 hours, and find_tools('guide')
+    # found nothing (Glass Reach, 29-30 Nov)
+    import asyncio
+
+    from body_harness import tools as tl
+
+    async def no_sleep(s):
+        return None
+    monkeypatch.setattr(tl.asyncio, "sleep", no_sleep)
+    spec = {"paths": {"/op/guide": {"post": {"operationId": "guide", "summary": "the world's rules and changes"}}}}
+    answers = [RuntimeError("busy")] * 2
+
+    class Door:
+        async def get(self, path):
+            if answers:
+                raise answers.pop(0)
+            return spec
+
+    m = type("M", (), {})()
+    m.door, m.role, m.ops, m.hands, m.cfg = Door(), "mind", ["guide"], {}, {"spec_tries": 2}
+    m.apps, m.skills, m.load_tools = (lambda: {}), type("K", (), {"desc": {}})(), (lambda names: None)
+    r = tl.Registry(m)
+    asyncio.run(r.load_world_ops())
+    assert r.unread == {""} and "guide" not in r.world
+    asyncio.run(r.reread())
+    assert not r.unread and [f["name"] for f in r.find("guide")["found"]] == ["guide"]
+    answers[:] = [RuntimeError("busy")]
+    r2 = tl.Registry(m)
+    asyncio.run(r2.load_world_ops())  # the second try reads it
+    assert not r2.unread and "guide" in r2.world
