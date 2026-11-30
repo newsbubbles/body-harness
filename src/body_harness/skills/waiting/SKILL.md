@@ -36,6 +36,16 @@ Read your own state with a default: `me.get('hp', 9) < 3`. Names match by part, 
 Make it wide enough: `to_me()` or-ed with what your goal cares about in your place. A mind waiting on `to_me()`
 alone slept through a player naming its goal aloud beside it.
 
+## Who to listen to
+
+- In a crowd, `to_me()` is usually enough: you wake for every line anyone you follow says, to anyone, so following
+  someone who talks with ten people wakes you for all of it. A mind sitting beside its elder woke on 32 of her 63
+  lines, most of them said to others.
+- Follow one person (`heard('', by='Brakka')`) only in a talk with just the two of you, or when you truly must
+  answer whatever they say. Drop it when the talk ends or others join.
+- To hear a person only when they speak of your business, name it: `heard('water', by='Brakka')`.
+- Before you sleep, ask: would I answer this? If not, it should not wake you.
+
 ## Traps
 
 - A condition already true when you arm it fires at once. Wait for a change: write the hour you see now into it

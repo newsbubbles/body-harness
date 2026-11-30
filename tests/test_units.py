@@ -1413,6 +1413,45 @@ def test_the_turn_row_carries_the_shape_of_the_watch_and_which_part_woke_it():
     assert watched({"woke": "timeout"}, {})["woke_part"] == ""
 
 
+def test_a_rules_notice_wakes_the_seat_once_not_on_every_look():
+    # Sefa could not read the rules (her grant lacked guide), and the idle look woke her with the same notice every
+    # 16 minutes (Glass Reach, 28-30 Nov)
+    import asyncio
+
+    from body_harness.loop import Mind
+
+    class Door:
+        wait_cap = 300
+
+        async def wait(self, until, timeout, **kw):
+            return {"fired": False, "t": 700.0}
+
+    m = Mind.__new__(Mind)
+    m.cfg, m.pending, m.door = {"look_every": -1, "wait_piece": 0}, None, Door()
+    m.st = {"watch": {"until": "to_me()", "deadline": 9e12}}
+    m.seat = type("S", (), {"name": "sefa", "inbox_new": lambda self, t: False})()
+    m._next_real_due = lambda: None
+    m._player_here = lambda: False
+    m._due = lambda t: []
+    looks = []
+
+    async def perceive():
+        looks.append(1)
+        if len(looks) > 3:
+            m.stop = True
+        return {"rules_notice": "the rules changed since you last read them (v39 to v41)"}
+    m.perceive = perceive
+    m.stop = False
+    assert asyncio.run(m.wait_for_wake())[0] == "the world's rules changed"
+    assert asyncio.run(m.wait_for_wake())[0] == "stopping"
+    m.stop, looks[:] = False, []
+
+    async def newer():
+        return {"rules_notice": "the rules changed since you last read them (v39 to v42)"}
+    m.perceive = newer
+    assert asyncio.run(m.wait_for_wake())[0] == "the world's rules changed"
+
+
 def test_an_op_list_that_could_not_be_read_at_start_is_read_again(monkeypatch):
     # Sefa and Nico restarted while the server was busy, kept an empty op list for 28 hours, and find_tools('guide')
     # found nothing (Glass Reach, 29-30 Nov)

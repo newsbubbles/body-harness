@@ -771,7 +771,10 @@ class Mind:
             mine = json.dumps(str((self.bundle.get("you") or {}).get("name") or ""))
             until = until.replace("said_here()", f"any(e['kind'] in ('say', 'talked') and e['actor'] != {mine} "
                                                   f"for e in events)")
-        partners = [p for p in dict.fromkeys(turn.get("partners") or []) if p.lower() not in until.lower()][:3]
+        # partner_watch, off by default: following everyone who spoke woke Sefa on 32 of Taan's 63 lines in a crowd,
+        # and the Flash suite passed 159 of 210 without it against 150 with it (Glass Reach, 30 Nov)
+        partners = [p for p in dict.fromkeys(turn.get("partners") or []) if p.lower() not in until.lower()][:3] \
+            if self.cfg.get("partner_watch", False) else []
         if partners:
             # someone you are talking with may answer the room, or call you by a nickname: to_me() misses both
             until = f"({until}) or " + " or ".join(f"heard('', by={json.dumps(p)})" for p in partners)
@@ -909,7 +912,10 @@ class Mind:
                 present = self._player_here()
                 if b.get("owed") and float(b["owed"].get("min", 0)) >= 1:
                     return f"{b['owed'].get('by')} is waiting on your answer", b.get("events") or []
-                if b.get("rules_notice"):
+                if b.get("rules_notice") and b["rules_notice"] != self.st.get("rules_woke"):
+                    # once per notice: a seat that cannot clear it (its grant lacks the op that reads the rules) was
+                    # woken by the same notice every look_every, 66 futile turns (Sefa, Glass Reach, 28-30 Nov)
+                    self.st["rules_woke"] = b["rules_notice"]
                     return "the world's rules changed", b.get("events") or []
                 if b.get("owner_answered") and b.get("owner_answered") != self.st.get("owner_seen"):
                     self.st["owner_seen"] = b["owner_answered"]
