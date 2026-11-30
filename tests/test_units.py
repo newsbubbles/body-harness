@@ -1483,3 +1483,15 @@ def test_an_op_list_that_could_not_be_read_at_start_is_read_again(monkeypatch):
     r2 = tl.Registry(m)
     asyncio.run(r2.load_world_ops())  # the second try reads it
     assert not r2.unread and "guide" in r2.world
+
+
+def test_tool_names_lists_the_seats_own_tools_in_place_of_the_fixed_line():
+    # the fixed line promised guide to seats whose op list was empty, and never named records, past or read, which
+    # Reach minds use most (Glass Reach, 30 Nov)
+    from body_harness import prompts
+    line = prompts.tool_names(["look", "act", "sleep"], ["records", "guide"], ["schedule"], [])
+    out = prompts.system("kay", {"world": "W"}, {"name": "Kay"}, "", [], tools=line)
+    assert "world: records, guide" in out and "harness: schedule" in out and "your apps" not in out
+    assert prompts.TOOLS_LINE not in out and "act(verb=...)" in out
+    assert prompts.TOOLS_LINE in prompts.system("kay", {"world": "W"}, {"name": "Kay"}, "", [])
+    assert "none could be read" in prompts.tool_names(["look"], [], ["schedule"], [])

@@ -54,6 +54,7 @@ class Model:
     extra: dict[str, Any] | None = None  # passed through in the request body (for example Ollama's options)
     no_forced_choice: bool = False  # set when a provider refused a named tool_choice
     max_room: int = 4000  # how far max_tokens may grow when a thinking model's reply is cut off before it says anything
+    host: str = ""  # who served the last call, when a router says (OpenRouter's "provider": DeepInfra, Baidu Qianfan)
 
     @classmethod
     def from_config(cls, spec: str, cfg: dict[str, Any] | None = None) -> "Model":
@@ -144,6 +145,7 @@ class Model:
             if not choices:
                 raise ModelError(f"{self.spec}: no choices in the answer: {str(data)[:300]}")
             usage = Usage.from_response(data.get("usage"), self.spec, secs, self.prices, self.local)
+            self.host = str(data.get("provider") or "")[:60]
             msg = choices[0].get("message") or {}
             if choices[0].get("finish_reason") == "length" and not msg.get("tool_calls") and                     int(body.get("max_tokens") or 0) < self.max_room:
                 # a thinking model spent the whole reply on reasoning and said nothing, so the turn ended with no

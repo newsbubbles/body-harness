@@ -69,9 +69,29 @@ BEAT_RULES = RULES.replace(
 assert BEAT_RULES.count("act= and say=") == 1 and "look() again" in BEAT_RULES
 
 
+# the fixed tools line, which tool_names replaces with the seat's own
+TOOLS_LINE = ("- Loaded: look, act, say, remember, intend, sleep, find_tools, tell, memo, skill. find_tools(query) loads "
+              "the rest:\n  inspect, recall, find, history, away, gesture, timers, handbook, guide, schedule, run_python, "
+              "write_file, your apps.\n")
+assert RULES.count(TOOLS_LINE) == 1
+
+
+def tool_names(loaded: list[str], world: list[str], harness: list[str], apps: list[str]) -> str:
+    """The seat's own tools by name, for tool_names: what is loaded, what find_tools loads, and that deeds are verbs."""
+    lines = [f"- Loaded: {', '.join(loaded)}.",
+             "- find_tools(name) loads these by name (its answer says what each does):",
+             f"  world: {', '.join(world) or '(none could be read; find_tools tries again)'}",
+             f"  harness: {', '.join(harness)}"]
+    if apps:
+        lines.append(f"  your apps: {', '.join(apps)}")
+    lines.append("- Deeds are verbs, not tools: act(verb=...) with a verb look() lists under 'You can'. They change "
+                 "with where you are and what you hold, so look before you guess one.")
+    return "\n".join(lines) + "\n"
+
+
 def system(seat_name: str, briefing: dict[str, Any], you: dict[str, Any], skills_index: str,
            handbook_pages: list[dict[str, Any]], extra: str = "", body: dict[str, Any] | None = None,
-           beat: bool = False) -> str:
+           beat: bool = False, tools: str = "") -> str:
     st = (you or {}).get("state") or {}
     role = briefing.get("role", "mind")
     who = briefing.get("you") or you.get("name") or seat_name
@@ -95,7 +115,8 @@ def system(seat_name: str, briefing: dict[str, Any], you: dict[str, Any], skills
         lines += ["Your brief (secret; who the world's author says you are):", str(st["brief"]).strip(), ""]
     if briefing.get("from_the_host"):
         lines += ["From the host, to you alone: " + str(briefing["from_the_host"]), ""]
-    lines.append(BEAT_RULES if beat else RULES)
+    rules = BEAT_RULES if beat else RULES
+    lines.append(rules.replace(TOOLS_LINE, tools) if tools else rules)
     if handbook_pages:
         lines += ["This world's handbook for your seat (read a page once with handbook(path) after "
                   "find_tools('handbook'); memo what matters):"]

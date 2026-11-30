@@ -1263,7 +1263,8 @@ class Mind:
         recent = self.st.get("recent", [])[-int(self.cfg.get("recent_notes", 5)):]
         sys_text = prompts.system(self.seat.name, self.briefing, b.get("you") or {}, self.skills.index(),
                                   self.st.get("handbook") or [], self.cfg.get("extra_prompt", ""), self.body,
-                                  self._beat())
+                                  self._beat(),
+                                  prompts.tool_names(*self.registry.names()) if self.cfg.get("tool_names") else "")
         # lines said to this seat stay on its wakes for a while: a friend's correction that arrived inside one tool
         # result was otherwise gone by the next turn, and the seat's own notes carried the old plan forward
         now, cur = time.time(), {e.get("seq") for e in evs}
@@ -1373,6 +1374,10 @@ class Mind:
             if self.tele.on:
                 self.tele.emit("model_call", {"model": self.model.spec, "use": "turn", "turn": self.turns,
                                               "step": step, "rung": len(turn.get("escalated") or []),
+                                              # the router's host: OpenRouter moved the Reach's Flash calls from
+                                              # Baidu Qianfan to DeepInfra overnight and each call cost 3.5 times
+                                              # as much, with nothing in telemetry to say why (29-30 Nov)
+                                              "host": self.model.host,
                                               "ctx": telemetry.context(messages, tools), **telemetry.usage(u)})
             calls = msg.get("tool_calls") or []
             text = (msg.get("content") or "").strip() if isinstance(msg.get("content"), str) else ""

@@ -332,6 +332,12 @@ class Registry:
         out += [(f"skill:{n}", "skill", d) for n, d in self.m.skills.desc.items()]
         return out
 
+    def names(self) -> tuple[list[str], list[str], list[str], list[str]]:
+        """Tool names for tool_names: loaded now, the world's ops, the harness's extras, the seat's apps."""
+        loaded = [t["function"]["name"] for t in self.tools([])]
+        return (loaded, [n for n in self.world if n not in loaded], [n for n in EXTRAS if n not in loaded],
+                [n for n in self.m.apps() if n not in loaded])
+
     def find(self, query: str) -> dict[str, Any]:
         words = [w for w in query.lower().replace(",", " ").split() if len(w) > 1]
         scored = []

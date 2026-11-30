@@ -51,6 +51,7 @@ character's private notes. `$BH_HOME/config.json` sets defaults for every seat; 
 | `menu_lists` | false | with `menu`: the talk with whoever spoke and the body's own deeds come as numbered lists from the world's log, one short line an event, each opened in full by its number |
 | `strict_params` | false | an act with a param its verb does not declare (the world's affordances say what each verb takes) comes back unsent, with what the verb takes. For models that misname params: Corra sent `n` for drop's `count` and dropped a whole purse |
 | `always_to_me` | true | every watch also wakes on words aimed at the character, whatever else it waits for |
+| `tool_names` | false | the system prompt lists the seat's own tools by name (loaded, world ops, harness extras, apps) and says deeds are verbs from look(), in place of the fixed tools line |
 | `partner_watch` | false | true: every watch also wakes on anything said by up to 3 people who spoke to the character that turn, to anyone (people answer the room). Off, the watch stays as the mind wrote it, plus `always_to_me`: on the Flash suite off passed 159 of 210 against 150 on, and in a crowd on woke a mind on 32 of one elder's 63 lines (Glass Reach, 30 Nov) |
 | `away_cap` | 300 | the longest pause, in seconds, between tries while the server is away |
 | `telemetry` | off | `{url, key_env, detail, machine, run}`: counts of turns, calls and spend posted to a telemetry server you run; `detail` counts (default), lines or full ([telemetry.md](telemetry.md)) |
